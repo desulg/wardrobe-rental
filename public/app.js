@@ -1,3 +1,4 @@
+const brand = document.querySelector('.brand');
 const main = document.querySelector('#main');
 const nav = document.querySelector('#nav');
 const dialog = document.querySelector('#detail');
@@ -43,6 +44,8 @@ function announce(message) {
 }
 
 function showLogin() {
+  brand.querySelector('img')?.remove();
+  brand.classList.remove('with-logo');
   nav.hidden = true;
   logout.hidden = true;
   main.innerHTML = `<div class="login-layout"><section class="login-card">
@@ -52,7 +55,7 @@ function showLogin() {
     <p role="alert" class="form-error">${session.available ? '' : 'Halduskonto või andmehoidla pole seadistatud.'}</p>
     <button class="primary" ${session.available ? '' : 'disabled'}>Logi sisse ${arrow}</button></form>
     ${session.demo ? '<p class="sub">Demovaade näidisandmetega.</p>' : ''}
-  </section><div class="login-art" aria-hidden="true"><img src="/hanger.svg" alt=""></div></div>`;
+  </section></div>`;
   main.querySelector('form').addEventListener('submit', event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -106,6 +109,16 @@ const available = item => {
 
 function render() {
   if (!state) return;
+  if (!brand.querySelector('img')) {
+    const logo = new Image(132, 74);
+    logo.alt = '';
+    logo.src = '/api/brand';
+    logo.addEventListener('load', () => {
+      if (logo.isConnected) brand.classList.add('with-logo');
+    });
+    logo.addEventListener('error', () => logo.remove());
+    brand.prepend(logo);
+  }
   const stock = location.hash === '#ladu';
   nav.hidden = false;
   logout.hidden = false;

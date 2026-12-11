@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { change } from '../lib/model.mjs';
-import { read, readPhoto, remote, removePhoto, save, writePhoto } from '../lib/storage.mjs';
+import { read, readBrandLogo, readPhoto, remote, removePhoto, save, writePhoto } from '../lib/storage.mjs';
 import { demoData } from '../lib/demo.mjs';
 
 const env = process.env;
@@ -71,6 +71,12 @@ export default async function handler(req, res) {
     if (action === 'logout' && req.method === 'POST') {
       res.setHeader('Set-Cookie', cookie('', 0));
       return reply(200, { ok: true });
+    }
+    if (action === 'brand' && req.method === 'GET') {
+      const logo = await readBrandLogo();
+      if (!logo) return reply(404, { error: 'Logo ei leitud.' });
+      res.setHeader('Content-Type', 'image/png');
+      return res.end(logo);
     }
     if (action === 'photo' && req.method === 'GET') {
       const id = new URL(req.url, 'http://localhost').searchParams.get('id');

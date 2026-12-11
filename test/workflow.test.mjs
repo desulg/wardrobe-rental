@@ -48,6 +48,7 @@ test('data access needs a signed session, and stale changes are rejected', async
   }
 
   assert.equal((await request('/api/state')).status, 401);
+  assert.equal((await request('/api/brand')).status, 401);
   assert.equal((await request('/api/login', { email: 'demo@kostuumirent.test', password: 'wrong' })).status, 401);
   const login = await request('/api/login', { email: 'demo@kostuumirent.test', password: 'Kostuumirent2026!' });
   const cookie = login.headers['Set-Cookie'].split(';')[0];
