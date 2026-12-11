@@ -21,8 +21,13 @@ test('overlapping bookings cannot exceed stock; a return releases stock and reta
   const advance = stage => change(current, { action: 'stage', data: { id, stage } });
   assert.throws(() => advance('returned'), /olek/);
   current = advance('ready');
-  current = advance('out');
+  assert.throws(() => advance('out'), /Kinnita makse/);
+  assert.throws(() => change(current, { action: 'stage', data: { id, stage: 'out', confirmPayment: 'true' } }), /Kinnita makse/);
+  assert.equal(current.orders[0].paid, false);
+  current = change(current, { action: 'stage', data: { id, stage: 'out', confirmPayment: true } });
+  assert.equal(current.orders[0].paid, true);
   assert.ok(current.orders[0].issuedAt);
+  assert.throws(() => change(current, { action: 'order', data: { ...data, id, paid: false } }), /peab olema makstud/);
   assert.throws(() => change(current, { action: 'item', data: { ...state.items[0], quantity: 0 } }), /Laoseis/);
   current = advance('returned');
   assert.ok(current.orders[0].returnedAt);

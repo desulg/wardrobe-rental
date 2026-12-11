@@ -152,7 +152,9 @@ function dashboard() {
     const tone = order.due < today() ? 'late' : order.due === today() ? 'due' : '';
     return `<button class="return-card ${tone}" data-action="return" data-id="${esc(order.id)}">
       <span class="return-top"><span class="pill">${due}</span><span class="order-id">#${order.number}</span></span>
-      <span class="return-middle"><strong>${esc(order.name)}</strong><span>${esc(itemsOn(order))}</span></span>
+      <span class="return-middle"><strong>${esc(order.name)}</strong><span class="return-items">${esc(itemsOn(order))}</span>
+        <span class="return-payment"><b class="${order.paid ? 'paid' : 'unpaid'}">${order.paid ? 'Makstud' : 'Maksmata'}</b> · ${methods[order.method]}</span>
+      </span>
       <span class="return-bottom"><span>Märgi tagastus</span>${arrow}</span></button>`;
   }).join('')}</div>` : '<p class="empty">Ükski tellimus pole praegu väljas.</p>'}</section>
   ${packing.length ? `<section class="packing-banner"><span class="packing-icon">${box}</span><div><h2>${packing.length} ${packing.length === 1 ? 'tellimus ootab' : 'tellimust ootab'} pakkimist</h2><p>${urgent ? `${urgent} ${urgent === 1 ? 'väljastus' : 'väljastust'} on täna või üle aja` : 'Järgmine väljastus ' + fmt(packing[0].pickup)}</p></div><button class="quiet" data-action="packing-filter">Vaata pakkimata ${arrow}</button></section>` : ''}
@@ -242,6 +244,7 @@ function bind(action, data, message) {
 
 function orderDetails(order, confirmOnly = false) {
   const stage = next[order.stage];
+  const confirmPayment = order.stage === 'ready' && !order.paid;
   const total = order.lines.reduce((sum, line) => sum + line.qty * line.price, 0);
   const reminder = `Tere, ${order.name}! ${order.stage === 'out' ? 'Tuletan meelde, et tellimuse tagastuse kuupäev on ' + fmt(order.due) : 'Tellimuse väljastuse kuupäev on ' + fmt(order.pickup)}. Kostüümirent`;
   const smsDelimiter = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? '&' : '?';
@@ -258,12 +261,21 @@ function orderDetails(order, confirmOnly = false) {
     ${order.email ? `<a class="quiet" href="mailto:${esc(encodeURIComponent(order.email).replace('%40', '@'))}?subject=${encodeURIComponent('Kostüümirendi tellimus #' + order.number)}&amp;body=${encodeURIComponent(reminder)}">Ava e-kiri</a>` : ''}
     ${order.phone ? `<a class="quiet" href="sms:${esc(order.phone.replace(/[^+\d]/g, ''))}${esc(smsDelimiter)}body=${encodeURIComponent(reminder)}">Ava SMS</a>` : ''}</div>
     <div class="edit-row"><button class="quiet" data-action="edit-order" data-id="${esc(order.id)}">Muuda tellimust</button></div>`}
-    ${stage ? `<form>${submit(stage[1])}</form>` : ''}`, `<div class="dialog-meta">#${order.number} ${status(order)}</div>`);
-  if (stage) bind('stage', () => ({ id: order.id, stage: stage[0] }), order.stage === 'out' ? 'Tagastus kinnitatud. Esemed on laos.' : 'Tellimuse olek muutus.');
+    ${stage ? `<form>${confirmPayment ? '<p class="sub">Kinnita väljastus pärast seda, kui klient on tasunud.</p>' : ''}
+      ${submit(confirmPayment ? 'Kinnita makse ja väljasta' : stage[1])}</form>` : ''}`, `<div class="dialog-meta">#${order.number} ${status(order)}</div>`);
+  if (stage) {
+    const message = {
+      packing: 'Tellimus on pakitud.',
+      ready: confirmPayment ? 'Makse kinnitatud ja tellimus väljastatud.' : 'Tellimus on väljastatud.',
+      out: 'Tagastus kinnitatud. Esemed on laos.'
+    };
+    bind('stage', () => ({ id: order.id, stage: stage[0], confirmPayment }), message[order.stage]);
+  }
 }
 
 function orderForm(order = {}) {
   const locked = Boolean(order.stage && !['packing', 'ready'].includes(order.stage));
+  const paymentLocked = order.stage === 'out' && order.paid;
   const lineHtml = line => `<div class="line-edit">
     <label>Ese<select name="item" required>${option('', 'Vali ese', !line?.id ? '' : undefined)}${state.items.map(item => option(item.id, item.name + ' · ' + item.size, line?.id)).join('')}</select></label>
     <label>Kogus<input type="number" name="qty" value="${line?.qty ?? 1}" min="1" max="10000" required></label>
@@ -275,7 +287,7 @@ function orderForm(order = {}) {
     ${locked ? '' : `<div class="form-grid">${textField('Väljastus', 'pickup', order.pickup || today(), 'type="date" required')}${textField('Tagastus', 'due', order.due || today(), 'type="date" required')}</div>
     <fieldset><legend>Tellimuse esemed</legend><div class="lines">${(order.lines || [null]).map(lineHtml).join('')}</div><button type="button" class="quiet" data-action="add-line">${plus} Lisa rida</button></fieldset>`}
     <div class="form-grid"><label>Makseviis<select name="method">${options(methods, order.method || 'invoice')}</select></label>
-    <label>Makse seis<select name="paid">${options({ no: 'Maksmata', yes: 'Makstud' }, order.paid ? 'yes' : 'no')}</select></label></div>
+    <label>Makse seis<select name="paid" ${paymentLocked ? 'disabled' : ''}>${options({ no: 'Maksmata', yes: 'Makstud' }, order.paid ? 'yes' : 'no')}</select></label></div>
     <label>Märkmed<textarea name="notes" rows="2" maxlength="1500">${esc(order.notes)}</textarea></label>
     ${submit('Salvesta tellimus')}</form>`);
   dialog.querySelector('[data-action="add-line"]')?.addEventListener('click', () => {
@@ -284,7 +296,7 @@ function orderForm(order = {}) {
     lines.lastElementChild.querySelector('select').focus();
   });
   bind('order', (form, fields) => ({
-    ...Object.fromEntries(fields), id: order.id, paid: fields.get('paid') === 'yes',
+    ...Object.fromEntries(fields), id: order.id, paid: Boolean(paymentLocked || fields.get('paid') === 'yes'),
     lines: [...form.querySelectorAll('.line-edit')].map(line => ({
       id: line.querySelector('select').value, qty: line.querySelector('input').valueAsNumber
     }))
