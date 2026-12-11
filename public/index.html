@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="et">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fcf9f8">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Kostüümirent · Haldus</title>
+  <link rel="icon" href="/hanger.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="/" aria-label="Kostüümirent, ülevaade"><img src="/hanger.svg" alt=""><span>Kostüümirent<small>Haldus</small></span></a>
+      <nav id="nav" aria-label="Peamenüü" hidden>
+        <a href="#tellimused">Tellimused</a>
+        <a href="#ladu">Esemed ja ladu</a>
+      </nav>
+      <button id="logout" class="quiet" hidden>Logi välja</button>
+    </div>
+  </header>
+  <main id="main" aria-busy="true"><p class="loading">Laadin halduslehte…</p></main>
+  <dialog id="detail" aria-labelledby="dialog-title"></dialog>
+  <div role="status" id="notice"></div>
+</body>
+</html>
