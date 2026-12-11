@@ -50,11 +50,10 @@ function showLogin() {
   logout.hidden = true;
   main.innerHTML = `<div class="login-layout"><section class="login-card">
     <h1>Logi sisse</h1><p class="sub">Ava Kostüümirendi tellimused ja laoseis.</p>
-    <form id="login"><label>E-posti aadress<input type="email" name="email" autocomplete="username" required ${session.demo ? 'value="demo@kostuumirent.test"' : ''}></label>
+    <form id="login"><label>E-posti aadress<input type="email" name="email" autocomplete="username" required ${session.demo ? 'value="haldus@example.invalid"' : ''}></label>
     <label>Parool<input type="password" name="password" autocomplete="current-password" required ${session.demo ? 'value="Kostuumirent2026!"' : ''}></label>
     <p role="alert" class="form-error">${session.available ? '' : 'Halduskonto või andmehoidla pole seadistatud.'}</p>
     <button class="primary" ${session.available ? '' : 'disabled'}>Logi sisse ${arrow}</button></form>
-    ${session.demo ? '<p class="sub">Demovaade näidisandmetega.</p>' : ''}
   </section></div>`;
   main.querySelector('form').addEventListener('submit', event => {
     event.preventDefault();
@@ -147,7 +146,6 @@ function dashboard() {
   const urgent = packing.filter(order => order.pickup <= today()).length;
   return `<div class="page-title"><div><p class="date-line">${calendar}${new Intl.DateTimeFormat('et', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'Europe/Tallinn' }).format(new Date())}</p><h1>Tellimused</h1></div>
     <button class="primary" data-action="new-order">${plus} Uus tellimus</button></div>
-  ${session.demo ? '<p class="demo-label">Demovaade · näidisandmed</p>' : ''}
   <section class="out-section" aria-labelledby="out-title"><div class="section-title"><h2 id="out-title">Praegu väljas</h2><span class="count">${out.length}</span></div>
   ${out.length ? `<div class="return-grid">${out.map(order => {
     const due = order.due < today() ? 'Üle tähtaja' : order.due === today() ? 'Tagastus täna' : 'Tagastus ' + fmt(order.due);

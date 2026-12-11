@@ -6,7 +6,7 @@ import { demoData } from '../lib/demo.mjs';
 const env = process.env;
 const cloud = Boolean(env.VERCEL);
 const demo = !cloud && env.RENTAL_DEMO === '1';
-const email = demo ? 'demo@kostuumirent.test' : env.RENTAL_ADMIN_EMAIL;
+const email = demo ? 'haldus@example.invalid' : env.RENTAL_ADMIN_EMAIL;
 const password = demo ? 'Kostuumirent2026!' : env.RENTAL_ADMIN_PASSWORD;
 const secret = demo ? randomBytes(32).toString('hex') : env.RENTAL_SESSION_SECRET;
 const attempts = new Map();

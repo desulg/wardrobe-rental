@@ -62,7 +62,6 @@ main { padding-block: 49px 70px; }
 .quiet, .icon-button { border: 1px solid var(--line); background: white; }
 .quiet:hover, .icon-button:hover { border-color: #b985a0; background: #fff6fb; }
 .icon-button { width: 44px; padding: 0; }
-.demo-label { color: var(--muted); font-size: .82rem; margin-top: -22px; margin-bottom: 22px; }
 .return-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); gap: 12px; }
 .return-card {
   background: var(--teal-wash); border: 1px solid #b8ded5; border-radius: var(--radius);
