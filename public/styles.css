@@ -185,3 +185,8 @@ legend { font-size: .85rem; font-weight: 750; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 .table-wrap { position: relative; max-width: 100%; }
+
+.product-search { margin-block: 4px 8px; }
+.search-summary { margin-bottom: 8px; color: var(--muted); font-size: .82rem; }
+.search-summary:empty { display: none; }
+.dialog-actions > button { white-space: normal; }

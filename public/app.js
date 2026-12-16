@@ -1,3 +1,5 @@
+import { orderMessage } from './order-messages.js';
+
 const brand = document.querySelector('.brand');
 const main = document.querySelector('#main');
 const nav = document.querySelector('#nav');
@@ -7,7 +9,7 @@ const notice = document.querySelector('#notice');
 
 const labels = { packing: 'Pakkimata', ready: 'Pakitud', out: 'Väljas', returned: 'Tagastatud' };
 const next = { packing: ['ready', 'Märgi pakituks'], ready: ['out', 'Kinnita väljastus'], out: ['returned', 'Kinnita tagastus'] };
-const methods = { invoice: 'Arvega', cash: 'Sularahas' };
+const methods = { invoice: 'Arvega', cash: 'Sularahas', card: 'Kaardimakse' };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const cash = cents => new Intl.NumberFormat('et', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 const fmt = value => new Intl.DateTimeFormat('et', { day: 'numeric', month: 'short', timeZone: 'Europe/Tallinn' }).format(new Date(value));
@@ -68,8 +70,8 @@ function showLogin() {
 
 async function runForm(form, task) {
   const error = form.querySelector('[role=alert]');
-  const button = form.querySelector('button[type=submit], button:not([type])');
-  if (button) button.disabled = true;
+  const buttons = [...form.querySelectorAll('button[type=submit], button:not([type])')].filter(button => !button.disabled);
+  for (const button of buttons) button.disabled = true;
   error.textContent = '';
   try {
     await task();
@@ -88,7 +90,7 @@ async function runForm(form, task) {
       }
     }
   } finally {
-    if (button) button.disabled = false;
+    for (const button of buttons) button.disabled = false;
   }
 }
 
@@ -226,10 +228,18 @@ const textField = (label, name, value, attrs = '') => `<label>${label}<input nam
 
 async function save(form, action, data, message) {
   await runForm(form, async () => {
-    state = await api('state', { action, data: await data(), version: Number(form.dataset.version) });
+    const { notification, ...saved } = await api('state', { action, data: await data(), version: Number(form.dataset.version) });
+    state = saved;
     dialog.close();
     render();
-    announce(message);
+    if (notification?.delivery === 'draft') {
+      const order = state.orders.find(order => order.id === notification.orderId);
+      showNotification(order, notification.kind);
+    }
+    const sent = notification?.delivery === 'sent';
+    const channel = notification?.channel === 'sms' ? 'SMS' : 'e-kiri';
+    const savedMessage = notification?.kind === 'confirmedReady' ? 'Tellimus salvestatud ja pakitud.' : message;
+    announce(sent ? `${savedMessage} Kliendile saadeti ${channel}.` : savedMessage);
   });
 }
 
@@ -238,16 +248,33 @@ function bind(action, data, message) {
   form.dataset.version = state.version;
   form.addEventListener('submit', event => {
     event.preventDefault();
-    save(form, action, () => data(form, new FormData(form)), message);
+    save(form, action, () => data(form, new FormData(form), event.submitter), message);
   });
+}
+
+function messageLinks(order, message) {
+  const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const subject = encodeURIComponent(message.subject);
+  const text = encodeURIComponent(message.text);
+  const email = encodeURIComponent(order.email).replace('%40', '@');
+  const phone = order.phone.replace(/[^+\d]/g, '');
+  return `${email ? `<a class="quiet" href="mailto:${email}?subject=${subject}&amp;body=${text}">Ava e-kiri</a>` : ''}
+    ${phone ? `<a class="quiet" href="sms:${phone}${apple ? '&amp;' : '?'}body=${text}">Ava SMS</a>` : ''}`;
+}
+
+function showNotification(order, kind) {
+  const message = orderMessage(order, kind);
+  openDialog(message.subject, `<p class="sub">Ava valmis sõnum ja saada see oma e-posti või SMS-i rakendusest.</p>
+    <p class="notes">${esc(message.text)}</p>
+    <div class="dialog-actions">${messageLinks(order, message)}<button class="primary" data-action="close">Valmis</button></div>`,
+    status(order));
 }
 
 function orderDetails(order, confirmOnly = false) {
   const stage = next[order.stage];
   const confirmPayment = order.stage === 'ready' && !order.paid;
   const total = order.lines.reduce((sum, line) => sum + line.qty * line.price, 0);
-  const reminder = `Tere, ${order.name}! ${order.stage === 'out' ? 'Tuletan meelde, et tellimuse tagastuse kuupäev on ' + fmt(order.due) : 'Tellimuse väljastuse kuupäev on ' + fmt(order.pickup)}. Kostüümirent`;
-  const smsDelimiter = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? '&' : '?';
+  const messageKind = { packing: 'confirmation', ready: 'ready', out: 'return', returned: 'returned' }[order.stage];
   openDialog(confirmOnly ? 'Kinnita tagastus' : order.name, `
     ${confirmOnly ? `<p><strong>${esc(order.name)}</strong> · ${esc(itemsOn(order))}</p><p class="sub">Kinnitamisel lähevad kõik tellimuse esemed tagasi lattu.</p>` : `
     <dl class="facts"><div><dt>Väljastus</dt><dd>${fmt(order.pickup)}</dd></div><div><dt>Tagastus</dt><dd>${fmt(order.due)}</dd></div>
@@ -258,8 +285,7 @@ function orderDetails(order, confirmOnly = false) {
     }).join('')}</div>
     ${order.notes ? `<p class="notes">${esc(order.notes)}</p>` : ''}
     <div class="contact"><div>${order.email ? `<small>${esc(order.email)}</small>` : ''}${order.phone ? `<small>${esc(order.phone)}</small>` : ''}</div>
-    ${order.email ? `<a class="quiet" href="mailto:${esc(encodeURIComponent(order.email).replace('%40', '@'))}?subject=${encodeURIComponent('Kostüümirendi tellimus #' + order.number)}&amp;body=${encodeURIComponent(reminder)}">Ava e-kiri</a>` : ''}
-    ${order.phone ? `<a class="quiet" href="sms:${esc(order.phone.replace(/[^+\d]/g, ''))}${esc(smsDelimiter)}body=${encodeURIComponent(reminder)}">Ava SMS</a>` : ''}</div>
+    ${messageLinks(order, orderMessage(order, messageKind))}</div>
     <div class="edit-row"><button class="quiet" data-action="edit-order" data-id="${esc(order.id)}">Muuda tellimust</button></div>`}
     ${stage ? `<form>${confirmPayment ? '<p class="sub">Kinnita väljastus pärast seda, kui klient on tasunud.</p>' : ''}
       ${submit(confirmPayment ? 'Kinnita makse ja väljasta' : stage[1])}</form>` : ''}`, `<div class="dialog-meta">#${order.number} ${status(order)}</div>`);
@@ -273,11 +299,17 @@ function orderDetails(order, confirmOnly = false) {
   }
 }
 
+function itemOptions(items, selected) {
+  return option('', 'Vali ese', selected ? undefined : '') + items
+    .map(item => option(item.id, item.name + ' · ' + item.size, selected)).join('');
+}
+
 function orderForm(order = {}) {
   const locked = Boolean(order.stage && !['packing', 'ready'].includes(order.stage));
   const paymentLocked = order.stage === 'out' && order.paid;
+  const catalog = [...state.items].sort((a, b) => a.name.localeCompare(b.name, 'et') || a.size.localeCompare(b.size, 'et'));
   const lineHtml = line => `<div class="line-edit">
-    <label>Ese<select name="item" required>${option('', 'Vali ese', !line?.id ? '' : undefined)}${state.items.map(item => option(item.id, item.name + ' · ' + item.size, line?.id)).join('')}</select></label>
+    <label>Ese<select name="item" required>${itemOptions(catalog, line?.id)}</select></label>
     <label>Kogus<input type="number" name="qty" value="${line?.qty ?? 1}" min="1" max="10000" required></label>
     <button type="button" aria-label="Eemalda ese" class="icon-button" data-action="remove-line">${icon('<path d="M5 12h14"/>')}</button></div>`;
 
@@ -285,18 +317,41 @@ function orderForm(order = {}) {
     ${textField('Kliendi nimi', 'name', order.name, 'required maxlength="120"')}
     <div class="form-grid">${textField('E-posti aadress', 'email', order.email, 'type="email" maxlength="150"')}${textField('Telefon', 'phone', order.phone, 'type="tel" maxlength="32"')}</div>
     ${locked ? '' : `<div class="form-grid">${textField('Väljastus', 'pickup', order.pickup || today(), 'type="date" required')}${textField('Tagastus', 'due', order.due || today(), 'type="date" required')}</div>
-    <fieldset><legend>Tellimuse esemed</legend><div class="lines">${(order.lines || [null]).map(lineHtml).join('')}</div><button type="button" class="quiet" data-action="add-line">${plus} Lisa rida</button></fieldset>`}
+    <fieldset><legend>Tellimuse esemed</legend>
+      <label class="product-search">Otsi toodet<input type="search" data-product-search placeholder="Nimi või suurus"></label>
+      <p class="search-summary" aria-live="polite"></p><div class="lines">${(order.lines || [null]).map(lineHtml).join('')}</div><button type="button" class="quiet" data-action="add-line">${plus} Lisa rida</button></fieldset>`}
     <div class="form-grid"><label>Makseviis<select name="method">${options(methods, order.method || 'invoice')}</select></label>
     <label>Makse seis<select name="paid" ${paymentLocked ? 'disabled' : ''}>${options({ no: 'Maksmata', yes: 'Makstud' }, order.paid ? 'yes' : 'no')}</select></label></div>
     <label>Märkmed<textarea name="notes" rows="2" maxlength="1500">${esc(order.notes)}</textarea></label>
-    ${submit('Salvesta tellimus')}</form>`);
+    ${order.id ? submit('Salvesta tellimus') : `${alertHtml}
+      <p class="sub">Kiirvalik salvestab tellimuse pakituna ja väljastamiseks valmis.</p>
+      <div class="dialog-actions">
+        <button type="button" class="quiet" data-action="close">Tühista</button>
+        <button type="submit" class="quiet">Salvesta tellimus</button>
+        <button type="submit" class="primary" value="ready">Salvesta tellimus ja väljasta</button>
+      </div>`}</form>`);
+  const productSearch = dialog.querySelector('[data-product-search]');
+  const filterProducts = () => {
+    const query = productSearch.value.trim();
+    const matches = catalog.filter(item => matching(item.name + ' ' + item.size, query));
+    for (const select of dialog.querySelectorAll('select[name="item"]')) {
+      const current = catalog.find(item => item.id === select.value);
+      const results = current && !matches.includes(current) ? [current, ...matches] : matches;
+      select.innerHTML = itemOptions(results, current?.id);
+    }
+    dialog.querySelector('.search-summary').textContent = query
+      ? (matches.length ? `Leitud variante ${matches.length}` : 'Sobivaid tooteid ei leitud.') : '';
+  };
+  productSearch?.addEventListener('input', filterProducts);
+  productSearch?.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
   dialog.querySelector('[data-action="add-line"]')?.addEventListener('click', () => {
     const lines = dialog.querySelector('.lines');
     lines.insertAdjacentHTML('beforeend', lineHtml(null));
+    filterProducts();
     lines.lastElementChild.querySelector('select').focus();
   });
-  bind('order', (form, fields) => ({
-    ...Object.fromEntries(fields), id: order.id, paid: Boolean(paymentLocked || fields.get('paid') === 'yes'),
+  bind('order', (form, fields, submitter) => ({
+    ...Object.fromEntries(fields), id: order.id, prepareNow: submitter?.value === 'ready', paid: Boolean(paymentLocked || fields.get('paid') === 'yes'),
     lines: [...form.querySelectorAll('.line-edit')].map(line => ({
       id: line.querySelector('select').value, qty: line.querySelector('input').valueAsNumber
     }))

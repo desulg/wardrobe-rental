@@ -15,4 +15,8 @@ Vercelis sea samad konto ja seansi keskkonnamuutujad ning ühenda rakendusele er
 
 Ühele tellimusele saab lisada mitu eset. Uus tellimus läheb pakkimise järjekorda. Väljastamisel kontrollitakse, kas kõik esemed on laos, ja tagastamisel vabastatakse kõik tellimuse esemed korraga. Ladu näitab füüsiliselt kohal olevat kogust, sealhulgas pakitud esemeid. Broneeringu salvestamisel kontrollitakse kuupäevade kattumist. Ühe kuupäeva väljastus ja tagastus arvestatakse kattuvaks.
 
-Tellimuse „Ava e-kiri” ja „Ava SMS” nupud avavad eeltäidetud sõnumi seadme rakenduses. Saatmise kinnitab haldaja oma rakenduses. Rakendusest otse saatmiseks on võimalik lisada [Resend](https://resend.com/pricing) (kinnitatud saatjadomeen ja API-võti) või [Twilio](https://www.twilio.com/en-us/sms/pricing/ee) (konto, saatja ja API võti, tasu iga segmendi eest).
+### Klienditeavitused
+
+Uus tellimus tekitab broneeringu kinnituse. Kui see kohe pakituna salvestada, on valmisolek kinnituses kirjas. Hiljem pakituks märkimine tekitab eraldi väljastusteate. Haldusleht näitab eeltäidetud meili või SMS-i, kui otsesaatjat pole seadistatud või teate saatmine ei õnnestu.
+
+Automaatseks e-postiks lisa `RESEND_API_KEY` ja kinnitatud saatja `RENTAL_MAIL_FROM`. SMS-i jaoks lisa `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` ja Eesti SMS-ide saatjaga `TWILIO_MESSAGING_SERVICE_SID`. Kui mõlemad kanalid on seadistatud, eelistab rakendus e-posti ja kasutab SMS-i, kui e-post puudub. Andmed salvestatakse enne teavituse saatmist.

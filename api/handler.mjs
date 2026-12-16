@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { change } from '../lib/model.mjs';
 import { read, readBrandLogo, readPhoto, remote, removePhoto, save, writePhoto } from '../lib/storage.mjs';
 import { demoData } from '../lib/demo.mjs';
+import { orderNotification, sendOrderNotification } from '../lib/notifications.mjs';
 
 const env = process.env;
 const cloud = Boolean(env.VERCEL);
@@ -108,7 +109,10 @@ export default async function handler(req, res) {
         }
         await removePhoto(previousPhoto);
       }
-      return reply(200, state);
+      const notification = orderNotification(current.state, state, input);
+      return reply(200, notification
+        ? { ...state, notification: await sendOrderNotification(notification, { demo }) }
+        : state);
     }
     return reply(404, { error: 'Lehte ei leitud.' });
   } catch (error) {
