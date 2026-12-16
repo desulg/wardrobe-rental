@@ -190,3 +190,13 @@ legend { font-size: .85rem; font-weight: 750; }
 .search-summary { margin-bottom: 8px; color: var(--muted); font-size: .82rem; }
 .search-summary:empty { display: none; }
 .dialog-actions > button { white-space: normal; }
+.product-results { list-style: none; padding: 0; margin: 0 0 13px; max-height: 214px; overflow-y: auto; border: 1px solid var(--line); border-radius: 9px; }
+.product-results li + li { border-top: 1px solid var(--line); }
+.product-results button { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; width: 100%; min-height: 48px; border: 0; background: white; padding: 7px 10px; font-size: .86rem; }
+.product-results button:not(:disabled):hover { background: #fff6fb; }
+.product-results button:focus-visible { outline-offset: -3px; }
+.product-results button:disabled { opacity: 1; cursor: default; color: var(--muted); background: #faf7f9; }
+.product-results button > span:last-child { white-space: nowrap; font-size: .8rem; font-weight: 700; }
+.line-availability { grid-column: 1 / -1; color: var(--muted); font-size: .81rem; }
+.line-availability.unpaid { color: #873054; }
+.line-availability:empty { display: none; }

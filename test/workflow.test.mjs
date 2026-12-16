@@ -28,7 +28,7 @@ test('overlapping bookings cannot exceed stock; a return releases stock and reta
   assert.equal(current.orders[0].paid, true);
   assert.ok(current.orders[0].issuedAt);
   assert.throws(() => change(current, { action: 'order', data: { ...data, id, paid: false } }), /peab olema makstud/);
-  assert.throws(() => change(current, { action: 'item', data: { ...state.items[0], quantity: 0 } }), /Laoseis/);
+  assert.throws(() => change(current, { action: 'item', data: { ...state.items[0], quantity: 0 } }), /laokogus/);
   current = advance('returned');
   assert.ok(current.orders[0].returnedAt);
   assert.equal(change(current, { action: 'order', data }).orders.length, 2);

@@ -1,4 +1,5 @@
 import { orderMessage } from './order-messages.js';
+import { bookableQuantity, tallinnDate as today } from './availability.js';
 
 const brand = document.querySelector('.brand');
 const main = document.querySelector('#main');
@@ -13,7 +14,6 @@ const methods = { invoice: 'Arvega', cash: 'Sularahas', card: 'Kaardimakse' };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const cash = cents => new Intl.NumberFormat('et', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 const fmt = value => new Intl.DateTimeFormat('et', { day: 'numeric', month: 'short', timeZone: 'Europe/Tallinn' }).format(new Date(value));
-const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Tallinn' });
 const status = order => `<span class="pill ${order.stage}">${labels[order.stage]}</span>`;
 const option = (value, label, selected) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`;
 const options = (values, selected) => Object.entries(values).map(([key, value]) => option(key, value, selected)).join('');
@@ -299,9 +299,16 @@ function orderDetails(order, confirmOnly = false) {
   }
 }
 
-function itemOptions(items, selected) {
-  return option('', 'Vali ese', selected ? undefined : '') + items
-    .map(item => option(item.id, item.name + ' · ' + item.size, selected)).join('');
+const stockLabel = quantity => quantity ? `${quantity} tk vaba` : 'Pole vaba';
+
+function itemOptions(items, selected, limits) {
+  return option('', 'Vali ese', selected ? undefined : '') + items.map(item => {
+    const quantity = limits?.get(item.id);
+    const label = item.name + ' · ' + item.size + (quantity === undefined ? '' : ' · ' + stockLabel(quantity));
+    const unavailable = quantity === 0 && item.id !== selected;
+    const entry = option(item.id, label, selected);
+    return unavailable ? entry.replace('<option ', '<option disabled ') : entry;
+  }).join('');
 }
 
 function orderForm(order = {}) {
@@ -311,7 +318,8 @@ function orderForm(order = {}) {
   const lineHtml = line => `<div class="line-edit">
     <label>Ese<select name="item" required>${itemOptions(catalog, line?.id)}</select></label>
     <label>Kogus<input type="number" name="qty" value="${line?.qty ?? 1}" min="1" max="10000" required></label>
-    <button type="button" aria-label="Eemalda ese" class="icon-button" data-action="remove-line">${icon('<path d="M5 12h14"/>')}</button></div>`;
+    <button type="button" aria-label="Eemalda ese" class="icon-button" data-action="remove-line">${icon('<path d="M5 12h14"/>')}</button>
+    <p class="line-availability" aria-live="polite"></p></div>`;
 
   openDialog(order.id ? 'Muuda tellimust' : 'Uus tellimus', `<form>
     ${textField('Kliendi nimi', 'name', order.name, 'required maxlength="120"')}
@@ -319,7 +327,8 @@ function orderForm(order = {}) {
     ${locked ? '' : `<div class="form-grid">${textField('Väljastus', 'pickup', order.pickup || today(), 'type="date" required')}${textField('Tagastus', 'due', order.due || today(), 'type="date" required')}</div>
     <fieldset><legend>Tellimuse esemed</legend>
       <label class="product-search">Otsi toodet<input type="search" data-product-search placeholder="Nimi või suurus"></label>
-      <p class="search-summary" aria-live="polite"></p><div class="lines">${(order.lines || [null]).map(lineHtml).join('')}</div><button type="button" class="quiet" data-action="add-line">${plus} Lisa rida</button></fieldset>`}
+      <p class="search-summary" aria-live="polite"></p>
+      <ul class="product-results" aria-label="Tooteotsingu tulemused" hidden></ul><div class="lines">${(order.lines || [null]).map(lineHtml).join('')}</div><button type="button" class="quiet" data-action="add-line">${plus} Lisa rida</button></fieldset>`}
     <div class="form-grid"><label>Makseviis<select name="method">${options(methods, order.method || 'invoice')}</select></label>
     <label>Makse seis<select name="paid" ${paymentLocked ? 'disabled' : ''}>${options({ no: 'Maksmata', yes: 'Makstud' }, order.paid ? 'yes' : 'no')}</select></label></div>
     <label>Märkmed<textarea name="notes" rows="2" maxlength="1500">${esc(order.notes)}</textarea></label>
@@ -330,32 +339,99 @@ function orderForm(order = {}) {
         <button type="submit" class="quiet">Salvesta tellimus</button>
         <button type="submit" class="primary" value="ready">Salvesta tellimus ja väljasta</button>
       </div>`}</form>`);
-  const productSearch = dialog.querySelector('[data-product-search]');
-  const filterProducts = () => {
-    const query = productSearch.value.trim();
-    const matches = catalog.filter(item => matching(item.name + ' ' + item.size, query));
-    for (const select of dialog.querySelectorAll('select[name="item"]')) {
-      const current = catalog.find(item => item.id === select.value);
-      const results = current && !matches.includes(current) ? [current, ...matches] : matches;
-      select.innerHTML = itemOptions(results, current?.id);
-    }
-    dialog.querySelector('.search-summary').textContent = query
-      ? (matches.length ? `Leitud variante ${matches.length}` : 'Sobivaid tooteid ei leitud.') : '';
-  };
-  productSearch?.addEventListener('input', filterProducts);
-  productSearch?.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
-  dialog.querySelector('[data-action="add-line"]')?.addEventListener('click', () => {
-    const lines = dialog.querySelector('.lines');
-    lines.insertAdjacentHTML('beforeend', lineHtml(null));
-    filterProducts();
-    lines.lastElementChild.querySelector('select').focus();
-  });
+  if (!locked) bindProductSearch(catalog, order.id, lineHtml);
   bind('order', (form, fields, submitter) => ({
     ...Object.fromEntries(fields), id: order.id, prepareNow: submitter?.value === 'ready', paid: Boolean(paymentLocked || fields.get('paid') === 'yes'),
     lines: [...form.querySelectorAll('.line-edit')].map(line => ({
       id: line.querySelector('select').value, qty: line.querySelector('input').valueAsNumber
     }))
   }), 'Tellimus salvestatud.');
+}
+
+function bindProductSearch(catalog, orderId, lineHtml) {
+  const form = dialog.querySelector('form');
+  const search = form.querySelector('[data-product-search]');
+  const starts = form.elements.pickup;
+  const ends = form.elements.due;
+  const summary = form.querySelector('.search-summary');
+  const results = form.querySelector('.product-results');
+  const lines = form.querySelector('.lines');
+  const selects = () => [...lines.querySelectorAll('select[name="item"]')];
+  let limits;
+
+  function addLine() {
+    lines.insertAdjacentHTML('beforeend', lineHtml(null));
+    return selects().at(-1);
+  }
+
+  function updateQuantity(select) {
+    const row = select.closest('.line-edit');
+    const quantity = row.querySelector('input');
+    const hint = row.querySelector('.line-availability');
+    const limit = limits?.get(select.value);
+    quantity.max = limit > 0 ? limit : 10000;
+    let message = '';
+    if (limit === 0) message = 'See suurus pole valitud kuupäevadel vaba.';
+    else if (limit !== undefined && quantity.valueAsNumber > limit) message = `Saad broneerida kuni ${limit} tk.`;
+    quantity.setCustomValidity(message);
+    hint.classList.toggle('unpaid', Boolean(message));
+    hint.textContent = message || (limit === undefined ? '' : stockLabel(limit));
+  }
+
+  function refresh() {
+    ends.min = starts.value;
+    const valid = starts.value && ends.value && starts.value <= ends.value;
+    const currentDay = today();
+    limits = valid ? new Map(catalog.map(item => [
+      item.id, bookableQuantity(item, state.orders, starts.value, ends.value, currentDay, orderId)
+    ])) : null;
+    const query = search.value.trim();
+    const matches = catalog.filter(item => matching(item.name + ' ' + item.size, query));
+    for (const select of selects()) {
+      // Keep choices visible even if the user later searches for another product.
+      select.innerHTML = itemOptions(catalog, select.value, limits);
+      updateQuantity(select);
+    }
+    summary.textContent = !valid
+      ? 'Saadavuse nägemiseks vali väljastuse ja tagastuse kuupäev.'
+      : query && !matches.length ? 'Sobivaid tooteid ei leitud.'
+      : query && matches.length > 8 ? `Leitud variante ${matches.length}. Täpsusta otsingut või ava kogu loend.` : '';
+    results.hidden = !query || !matches.length;
+    results.innerHTML = query ? matches.slice(0, 8).map(item => {
+      const quantity = limits?.get(item.id);
+      const label = quantity === undefined ? 'Vali kuupäevad' : stockLabel(quantity);
+      return `<li><button type="button" data-product-id="${esc(item.id)}" ${quantity > 0 ? '' : 'disabled'}>
+        <span>${esc(item.name)} <small>${esc(item.size)}</small></span>
+        <span class="${quantity > 0 ? 'paid' : ''}">${label}</span>
+      </button></li>`;
+    }).join('') : '';
+  }
+
+  search.addEventListener('input', refresh);
+  search.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
+  for (const dateField of [starts, ends]) dateField.addEventListener('input', refresh);
+  lines.addEventListener('input', event => {
+    const select = event.target.closest('.line-edit')?.querySelector('select');
+    if (select) updateQuantity(select);
+  });
+  form.querySelector('[data-action="add-line"]').addEventListener('click', () => {
+    const select = addLine();
+    refresh();
+    select.focus();
+  });
+  results.addEventListener('click', event => {
+    const button = event.target.closest('button[data-product-id]');
+    if (!button || button.disabled) return;
+    const id = button.dataset.productId;
+    const choices = selects();
+    const select = choices.find(field => field.value === id) || choices.find(field => !field.value) || addLine();
+    const quantity = select.closest('.line-edit').querySelector('input');
+    select.value = id;
+    search.value = '';
+    refresh();
+    quantity.focus();
+  });
+  refresh();
 }
 
 function itemDetails(item) {
@@ -409,6 +485,32 @@ function itemForm(item = {}) {
   }), 'Ese salvestatud.');
 }
 
+async function openFreshOrderForm(button, id) {
+  button.disabled = true;
+  try {
+    state = await api('state');
+    if (!button.isConnected) return;
+    if (id) {
+      const current = state.orders.find(order => order.id === id);
+      if (current) orderForm(current);
+      else announce('Tellimust ei leitud.');
+    } else if (state.items.length) {
+      orderForm();
+    } else {
+      openDialog('Lisa esmalt ese', '<p>Tellimuse loomiseks peab laos olema vähemalt üks ese.</p><button class="primary" data-action="new-item">Lisa ese</button>');
+    }
+  } catch (error) {
+    if (error.code === 401) {
+      dialog.close();
+      state = undefined;
+      showLogin();
+    }
+    announce(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 document.addEventListener('click', event => {
   const button = event.target.closest('button[data-action]');
   if (!button) return;
@@ -425,14 +527,10 @@ document.addEventListener('click', event => {
     filter.focus({ preventScroll: true });
     filter.scrollIntoView({ block: 'center' });
   }
-  if (action === 'new-order') {
-    if (!state.items.length) {
-      openDialog('Lisa esmalt ese', '<p>Tellimuse loomiseks peab laos olema vähemalt üks ese.</p><button class="primary" data-action="new-item">Lisa ese</button>');
-    } else orderForm();
-  }
+  if (action === 'new-order') return openFreshOrderForm(button);
   if (action === 'order' && order) orderDetails(order);
   if (action === 'return' && order) orderDetails(order, true);
-  if (action === 'edit-order' && order) orderForm(order);
+  if (action === 'edit-order' && order) return openFreshOrderForm(button, order.id);
   if (action === 'item' && item) itemDetails(item);
   if (action === 'new-item') itemForm();
   if (action === 'edit-item' && item) itemForm(item);
